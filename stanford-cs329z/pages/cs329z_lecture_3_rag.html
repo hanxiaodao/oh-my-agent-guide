@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stanford CS329Z Lecture 3：RAG 全栈学习流程图</title>
+  <style>
+    /* ==========================================================================
+       基础重置与 Orca 主题令牌适配（严禁在 :root 重定义 Orca 令牌）
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--background, #f8fafc);
+      color: var(--foreground, #0f172a);
+      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+    }
+
+    /* 最外层容器：不加左右留白、不设 max-width、不居中、不套外框卡片 */
+    .rag-app {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ==========================================================================
+       顶部标题与交互控制栏
+       ========================================================================== */
+    .header-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border, #e2e8f0);
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .header-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--foreground, #0f172a);
+    }
+
+    .header-subtitle {
+      margin: 4px 0 0 0;
+      font-size: 13px;
+      color: var(--muted-foreground, #475569);
+    }
+
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .jump-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-btn, .toggle-all-btn, .sub-tab-btn, .calc-btn {
+      appearance: none;
+      border: 1px solid var(--border, #e2e8f0);
+      background: var(--card, #ffffff);
+      color: var(--card-foreground, #0f172a);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .pill-btn:hover, .toggle-all-btn:hover, .sub-tab-btn:hover, .calc-btn:hover {
+      background: var(--accent, #e0e7ff);
+      color: var(--accent-foreground, #1e3a8a);
+      border-color: var(--primary, #2563eb);
+    }
+
+    .pill-btn.active, .sub-tab-btn.active, .calc-btn.active {
+      background: var(--primary, #2563eb);
+      color: var(--primary-foreground, #ffffff);
+      border-color: var(--primary, #2563eb);
+    }
+
+    .toggle-all-btn {
+      border-radius: var(--radius, 10px);
+      background: var(--secondary, #f1f5f9);
+      color: var(--secondary-foreground, #0f172a);
+    }
+
+    /* ==========================================================================
+       端到端交互式主流程图（5 阶段横向响应式管道）
+       ========================================================================== */
+    .pipeline-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted-foreground, #475569);
+    }
+
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 1024px) {
+      .pipeline-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .pipeline-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stage-node {
+      position: relative;
+      background: var(--card, #ffffff);
+      color: var(--card-foreground, #0f172a);
+      border: 1px solid var(--border, #e2e8f0);
+      border-top-width: 4px;
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .stage-node:hover {
+      background: var(--accent, #e0e7ff);
+      color: var(--accent-foreground, #1e3a8a);
+      transform: translateY(-2px);
+    }
+
+    .stage-node.active {
+      box-shadow: 0 0 0 2px var(--primary, #2563eb);
+    }
+
+    .stage-node[data-color="1"] { border-top-color: var(--chart-1, #2563eb); }
+    .stage-node[data-color="2"] { border-top-color: var(--chart-2, #0d9488); }
+    .stage-node[data-color="3"] { border-top-color: var(--chart-3, #7c3aed); }
+    .stage-node[data-color="4"] { border-top-color: var(--chart-4, #d97706); }
+    .stage-node[data-color="5"] { border-top-color: var(--chart-5, #e11d48); }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted-foreground, #475569);
+    }
+
+    .stage-node:hover .stage-badge {
+      color: var(--accent-foreground, #1e3a8a);
+    }
+
+    .stage-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .stage-steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .stage-steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      color: var(--muted-foreground, #475569);
+    }
+
+    .stage-node:hover .stage-steps li {
+      color: var(--accent-foreground, #1e3a8a);
+    }
+
+    .stage-arrow-tag {
+      margin-top: auto;
+      padding-top: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--primary, #2563eb);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* ==========================================================================
+       五大深度展开模块（Details 折叠面板）
+       ========================================================================== */
+    .modules-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    details.module-card {
+      background: var(--card, #ffffff);
+      color: var(--card-foreground, #0f172a);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      overflow: hidden;
+    }
+
+    details.module-card.highlight-ring {
+      border-color: var(--primary, #2563eb);
+      box-shadow: 0 0 0 2px var(--accent, #e0e7ff);
+    }
+
+    summary.module-summary {
+      list-style: none;
+      padding: 16px;
+      cursor: pointer;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--muted, #f1f5f9);
+      border-bottom: 1px solid transparent;
+      user-select: none;
+    }
+
+    summary.module-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.module-card[open] > summary.module-summary {
+      border-bottom-color: var(--border, #e2e8f0);
+    }
+
+    summary.module-summary:hover {
+      background: var(--accent, #e0e7ff);
+      color: var(--accent-foreground, #1e3a8a);
+    }
+
+    .summary-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .module-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .bg-c1 { background: var(--chart-1, #2563eb); }
+    .bg-c2 { background: var(--chart-2, #0d9488); }
+    .bg-c3 { background: var(--chart-3, #7c3aed); }
+    .bg-c4 { background: var(--chart-4, #d97706); }
+    .bg-c5 { background: var(--chart-5, #e11d48); }
+
+    .module-heading {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .time-chip {
+      font-size: 11px;
+      font-family: var(--font-mono, monospace);
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--card, #ffffff);
+      color: var(--muted-foreground, #475569);
+      border: 1px solid var(--border, #e2e8f0);
+    }
+
+    .chevron {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted-foreground, #475569);
+      transition: transform 0.2s ease;
+    }
+
+    details.module-card[open] .chevron {
+      transform: rotate(180deg);
+    }
+
+    .module-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ==========================================================================
+       通用子网格、卡片、标签与表格样式
+       ========================================================================== */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    .sub-panel {
+      background: var(--muted, #f1f5f9);
+      color: var(--foreground, #0f172a);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sub-panel.white {
+      background: var(--card, #ffffff);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .muted-text {
+      color: var(--muted-foreground, #475569);
+      font-size: 12.5px;
+      margin: 0;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent, #e0e7ff);
+      color: var(--accent-foreground, #1e3a8a);
+    }
+
+    .tag-danger {
+      background: color-mix(in srgb, var(--destructive, #dc2626) 14%, transparent);
+      color: var(--destructive, #dc2626);
+    }
+
+    .tag-ok {
+      background: color-mix(in srgb, var(--chart-2, #0d9488) 15%, transparent);
+      color: var(--chart-2, #0d9488);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      background: var(--card, #ffffff);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border, #e2e8f0);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--muted, #f1f5f9);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    pre.code-box {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: var(--radius, 10px);
+      background: var(--background, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+      color: var(--foreground, #0f172a);
+    }
+
+    /* ==========================================================================
+       模块专属可视化组件
+       ========================================================================== */
+    /* 1. 演进时间线 */
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 900px) {
+      .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .timeline { grid-template-columns: 1fr; }
+    }
+    .tl-item {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-left: 3px solid var(--chart-1, #2563eb);
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tl-item strong { font-size: 12.5px; }
+    .tl-item span { font-size: 12px; color: var(--muted-foreground, #475569); }
+
+    /* 2. 余弦 vs 内积交互手算 */
+    .calc-result-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 600px) {
+      .calc-result-grid { grid-template-columns: 1fr; }
+    }
+    .metric-box {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+    }
+    .metric-val {
+      font-size: 22px;
+      font-weight: 800;
+      font-family: var(--font-mono, monospace);
+      margin: 4px 0;
+    }
+
+    /* 3. RAPTOR 树形层级可视化 */
+    .raptor-tree {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tree-level {
+      border: 1px dashed var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      padding: 12px 16px;
+      background: var(--card, #ffffff);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tree-level-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .tree-nodes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tree-chip {
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: var(--muted, #f1f5f9);
+      border: 1px solid var(--border, #e2e8f0);
+    }
+    .tree-arrow {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--chart-2, #0d9488);
+    }
+
+    /* 4. 量化压缩条形图 */
+    .bar-chart {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 130px 1fr 125px;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    @media (max-width: 600px) {
+      .bar-row { grid-template-columns: 1fr; gap: 4px; }
+    }
+    .bar-track {
+      height: 18px;
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    /* 5. HNSW 三层跳表 */
+    .hnsw-layers {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hnsw-row {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 10px;
+      align-items: center;
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      padding: 12px 16px;
+      font-size: 12px;
+    }
+    @media (max-width: 600px) {
+      .hnsw-row { grid-template-columns: 1fr; }
+    }
+
+    /* 6. ColBERT MaxSim 矩阵高亮 */
+    .maxsim-cell-win {
+      background: color-mix(in srgb, var(--chart-4, #d97706) 18%, transparent);
+      color: var(--foreground, #0f172a);
+      font-weight: 800;
+      border-radius: 6px;
+    }
+
+    /* 7. CRAG 三路网关 */
+    .crag-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .crag-grid { grid-template-columns: 1fr; }
+    }
+    .crag-branch {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-top-width: 3px;
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* 8. Tab 面板 */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-pane {
+      display: none;
+    }
+    .tab-pane.active {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 9. 底部工程警示条 */
+    .alert-strip {
+      background: color-mix(in srgb, var(--destructive, #dc2626) 8%, var(--card, #ffffff));
+      border: 1px solid color-mix(in srgb, var(--destructive, #dc2626) 35%, var(--border, #e2e8f0));
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="rag-app">
+    <!-- ==================== 顶部标题与控制栏 ==================== -->
+    <header class="header-bar">
+      <div class="header-top">
+        <div>
+          <h1 class="header-title">Stanford CS329Z Lecture 3：RAG 全栈学习流程图（从 BM25 到 Agentic RAG）</h1>
+          <p class="header-subtitle">主讲：Diyi Yang ｜ 覆盖五大模块：RAG 演进 → 索引分块 → ANN/混合检索 → 重排谱系 → Agentic RAG 与工程架构</p>
+        </div>
+        <button type="button" class="toggle-all-btn" id="toggleAllBtn">折叠为紧凑流程图</button>
+      </div>
+      <div class="control-row">
+        <div class="jump-pills" role="navigation" aria-label="快速跳转模块">
+          <button type="button" class="pill-btn active" data-target="mod-1">① RAG 演进</button>
+          <button type="button" class="pill-btn" data-target="mod-2">② 索引与分块</button>
+          <button type="button" class="pill-btn" data-target="mod-3">③ ANN 与混合检索</button>
+          <button type="button" class="pill-btn" data-target="mod-4">④ 编码与重排谱系</button>
+          <button type="button" class="pill-btn" data-target="mod-5">⑤ Agentic RAG 与工程</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 端到端交互式主流程图 ==================== -->
+    <section class="pipeline-section" aria-label="端到端主流程图">
+      <div class="section-kicker">端到端知识流向图（点击任意阶段高亮并跳转至下方深度拆解）</div>
+      <div class="pipeline-grid">
+        <div class="stage-node active" data-color="1" data-target="mod-1">
+          <div class="stage-badge">STAGE 01 · 00:06:46</div>
+          <div class="stage-title">为什么需要 RAG & 演进</div>
+          <ul class="stage-steps">
+            <li>• Grounding 证据锚定</li>
+            <li>• Retriever-Reader → 原始 RAG</li>
+            <li>• Naive / Advanced / Modular</li>
+          </ul>
+          <div class="stage-arrow-tag"><span>进入索引建库</span><span>→</span></div>
+        </div>
+
+        <div class="stage-node" data-color="2" data-target="mod-2">
+          <div class="stage-badge">STAGE 02 · 00:23:28</div>
+          <div class="stage-title">索引与分块工程</div>
+          <ul class="stage-steps">
+            <li>• 四代向量表征 & 余弦/内积</li>
+            <li>• Contextual Retrieval / Late Chunking</li>
+            <li>• RAPTOR 树 / GraphRAG</li>
+          </ul>
+          <div class="stage-arrow-tag"><span>进入双路召回</span><span>→</span></div>
+        </div>
+
+        <div class="stage-node" data-color="3" data-target="mod-3">
+          <div class="stage-badge">STAGE 03 · 00:45:14</div>
+          <div class="stage-title">向量搜索与混合检索</div>
+          <ul class="stage-steps">
+            <li>• ANN：IVF / 量化 / HNSW</li>
+            <li>• BM25 稀疏 + DPR 稠密</li>
+            <li>• RRF 融合 & Recall/MRR/NDCG</li>
+          </ul>
+          <div class="stage-arrow-tag"><span>进入精排过滤</span><span>→</span></div>
+        </div>
+
+        <div class="stage-node" data-color="4" data-target="mod-4">
+          <div class="stage-badge">STAGE 04 · 01:02:23</div>
+          <div class="stage-title">编码与重排谱系</div>
+          <ul class="stage-steps">
+            <li>• Bi-Encoder（百万粗排）</li>
+            <li>• ColBERT（MaxSim 延迟交互）</li>
+            <li>• Cross-Encoder（Top-50 精排）</li>
+          </ul>
+          <div class="stage-arrow-tag"><span>进入自主决策</span><span>→</span></div>
+        </div>
+
+        <div class="stage-node" data-color="5" data-target="mod-5">
+          <div class="stage-badge">STAGE 05 · 01:08:18</div>
+          <div class="stage-title">Agentic RAG 与工程防线</div>
+          <ul class="stage-steps">
+            <li>• Self-RAG / CRAG / Search-R1</li>
+            <li>• 检索/阅读/闭环三大失效</li>
+            <li>• 生产路由、门控与 ACL 隔离</li>
+          </ul>
+          <div class="stage-arrow-tag"><span>闭环交付验证</span><span>✓</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 五大深度模块 ==================== -->
+    <div class="modules-stack">
+
+      <!-- ==================== 模块一 ==================== -->
+      <details class="module-card" id="mod-1" open>
+        <summary class="module-summary">
+          <div class="summary-left">
+            <span class="module-num bg-c1">模块一</span>
+            <span class="module-heading">RAG 的本质价值与三代架构演进</span>
+            <span class="time-chip">00:06:46 – 00:21:33</span>
+          </div>
+          <span class="chevron">▼</span>
+        </summary>
+        <div class="module-body">
+          <div class="grid-2">
+            <div class="sub-panel">
+              <div class="panel-title">
+                <span>Grounding（证据锚定）直觉对比</span>
+                <span class="tag">核心设计原则</span>
+              </div>
+              <p class="muted-text">提问：“答疑时间（Office Hours）什么时候人最少？”</p>
+              <div class="grid-2">
+                <div class="sub-panel white">
+                  <strong style="color: var(--destructive, #dc2626);">闭卷纯 LLM 猜测</strong>
+                  <p class="muted-text">仅凭参数先验胡猜“周三下午”，无法核查真伪。</p>
+                </div>
+                <div class="sub-panel white">
+                  <strong style="color: var(--chart-2, #0d9488);">RAG 注入真实排队日志</strong>
+                  <p class="muted-text">检出日志：周二 16:00 排队 <b>14 人</b>，周四 9:00 仅 <b>3 人</b> → 给出可溯源精确答案。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="sub-panel">
+              <div class="panel-title">
+                <span>三大本质优势 & 前沿模型为何仍需 RAG</span>
+                <span class="tag-ok tag">00:21:33</span>
+              </div>
+              <ul style="margin:0; padding-left:18px; font-size:12.5px; display:flex; flex-direction:column; gap:6px;">
+                <li><b>按需获取（Just-in-time）</b>：推理时动态查证，不强求把所有事实死记进模型权重。</li>
+                <li><b>动态更新免重训</b>：事实变更只需更新外部索引，零权重重训成本。</li>
+                <li><b>可解释与可核查（Citations）</b>：附带来源出处，方便人类审计验真。</li>
+                <li><b>前沿模型痛点</b>：即便自带公网搜索，<b>企业私有库、金融/医疗专有数据与实时业务库</b>绝不会公开在互联网上，仍必须依赖 RAG。</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="panel-title"><span>架构演进时间线：从 Retriever-Reader 到 Modular RAG</span></div>
+            <div class="timeline">
+              <div class="tl-item">
+                <strong>1. Retriever-Reader</strong>
+                <span>TF-IDF 将百万文档缩至 Top-10~100，神经 Reader（SQuAD）精读抽答案。</span>
+              </div>
+              <div class="tl-item">
+                <strong>2. 原始 RAG (2020)</strong>
+                <span>非参数索引(MIPS) + 参数生成器(BART) 端到端联合微调；分 <b>RAG-Sequence</b>（整段定一篇）与 <b>RAG-Token</b>（逐字重加权）。</span>
+              </div>
+              <div class="tl-item">
+                <strong>3. Naive RAG</strong>
+                <span>最简线性流水线：固定分块 → 向量召回 → 直接拼接 Prompt 生成。</span>
+              </div>
+              <div class="tl-item">
+                <strong>4. Advanced RAG</strong>
+                <span>补齐<b>检前优化</b>（查询路由、改写、扩展）与<b>检后优化</b>（融合、重排、摘要压缩）。</span>
+              </div>
+              <div class="tl-item">
+                <strong>5. Modular RAG</strong>
+                <span>拆分为可自由编排的独立模块（搜索/路由/改写/重排/记忆），支持迭代检索闭环。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- ==================== 模块二 ==================== -->
+      <details class="module-card" id="mod-2" open>
+        <summary class="module-summary">
+          <div class="summary-left">
+            <span class="module-num bg-c2">模块二</span>
+            <span class="module-heading">索引与分块工程（Indexing & Chunking）</span>
+            <span class="time-chip">00:23:28 – 00:40:25</span>
+          </div>
+          <span class="chevron">▼</span>
+        </summary>
+        <div class="module-body">
+          <!-- 表征粒度演进 -->
+          <div class="sub-panel">
+            <div class="panel-title"><span>1. 四代“向量表征”演进全景</span></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>演进阶段</th>
+                    <th>代表技术</th>
+                    <th>1 个向量代表什么</th>
+                    <th>核心突破与局限</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>静态词向量</b></td>
+                    <td>Word2Vec / GloVe</td>
+                    <td>单一独立单词（离线查表）</td>
+                    <td>离散符号连续化；无法区分一词多义（金融 bank 与河岸 bank 向量完全一致）。</td>
+                  </tr>
+                  <tr>
+                    <td><b>上下文词向量</b></td>
+                    <td>BERT / RoBERTa</td>
+                    <td>语境中的动态单词</td>
+                    <td>双向 Attention 解决一词多义；但输出为 <code>[N, d]</code> 矩阵，直接平均做检索效果平平。</td>
+                  </tr>
+                  <tr>
+                    <td><b>段落级向量</b></td>
+                    <td>Sentence-BERT / DPR</td>
+                    <td>整段完整文本切片（Chunk）</td>
+                    <td>通过对比学习（Contrastive Learning）把整段压入单向量，成为现代 RAG 基石。</td>
+                  </tr>
+                  <tr>
+                    <td><b>跨模态与图嵌入</b></td>
+                    <td>CLIP / Node2Vec / GNN</td>
+                    <td>图像/文本统一空间、图节点</td>
+                    <td>CLIP 支持以文搜图；GNN 将知识图谱实体与拓扑关系映射为相近向量。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 交互式：余弦相似度 vs 内积 -->
+          <div class="sub-panel">
+            <div class="panel-title">
+              <span>2. 交互式 2 维手算：余弦相似度 vs. 内积（Dot Product）</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="calc-btn active" data-scale="2">文档向量 b = [2, 4]（2倍模长）</button>
+                <button type="button" class="calc-btn" data-scale="4">文档向量 b = [4, 8]（4倍模长）</button>
+              </div>
+            </div>
+            <p class="muted-text">固定查询向量 <code class="mono">a = [1, 2]</code>（模长 √5），文档向量 <code class="mono" id="vecBLabel">b = [2, 4]</code> 与 <code>a</code> 语义方向完全重合：</p>
+            <div class="calc-result-grid">
+              <div class="metric-box">
+                <div style="font-size:12px; font-weight:700; color:var(--chart-5, #e11d48);">内积 Dot Product (a · b)</div>
+                <div class="metric-val" id="dotVal" style="color:var(--chart-5, #e11d48);">10.0</div>
+                <p class="muted-text" id="dotFormula">(1×2) + (2×4) = 10 → 受模长影响，长文本切片得分易虚高。</p>
+              </div>
+              <div class="metric-box">
+                <div style="font-size:12px; font-weight:700; color:var(--chart-2, #0d9488);">余弦相似度 cos(θ)</div>
+                <div class="metric-val" id="cosVal" style="color:var(--chart-2, #0d9488);">1.00</div>
+                <p class="muted-text" id="cosFormula">10 / (√5 × √20) = 1.0 → 严格规约在 [-1, 1]，纯粹度量方向。</p>
+              </div>
+            </div>
+            <p class="muted-text"><b>工程落地技巧</b>：向量入库前统一做 <b>L2 归一化</b>（模长归 1），则 <code>cos(θ)</code> 与内积完全等价，线上可直接走极速 <b>MIPS（最大内积搜索）</b>。</p>
+          </div>
+
+          <!-- 进阶上下文保留：Contextual Retrieval vs Late Chunking -->
+          <div class="sub-panel">
+            <div class="panel-title">
+              <span>3. 进阶上下文保留：Contextual Retrieval vs. Late Chunking</span>
+              <div class="tab-bar" data-tabgroup="ctx-group">
+                <button type="button" class="sub-tab-btn active" data-tab="ctx-late">Late Chunking（延迟分块 + 4×2 手算）</button>
+                <button type="button" class="sub-tab-btn" data-tab="ctx-cr">Contextual Retrieval（Anthropic）</button>
+                <button type="button" class="sub-tab-btn" data-tab="ctx-cmp">四维对比表</button>
+              </div>
+            </div>
+
+            <div class="tab-pane active" data-pane="ctx-late" data-tabgroup="ctx-group">
+              <p class="muted-text"><b>代词丢失痛点</b>：原文“柏林是德国首都……”“这座城市拥有超过 380 万居民……”。传统先切分导致切片 2 丢掉主语“柏林”，查“柏林人口”漏召回。</p>
+              <div class="grid-2">
+                <div class="sub-panel white">
+                  <strong style="color:var(--destructive, #dc2626);">传统分块：先切后编（语境割裂）</strong>
+                  <p class="muted-text">① 物理切分 Chunk 1 & 2 → ② 分别独立进 Embedding（互相看不见）→ ③ Mean Pooling 后，向量 2 彻底丢失“柏林”。</p>
+                </div>
+                <div class="sub-panel white">
+                  <strong style="color:var(--chart-2, #0d9488);">延迟分块：先编后切（全局自注意力）</strong>
+                  <p class="muted-text">① 整篇长文直接进长上下文模型 → ② 全篇双向 Attention（“这座城市”吸收“柏林”）→ ③ 截获 <code>[N, d]</code> 矩阵按切片边界分段 Mean Pooling。</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Token 序号</th>
+                      <th>Token 文本</th>
+                      <th>Attention 后向量</th>
+                      <th>分段 Mean Pooling 计算（vs 全局平均 [3.5, 4.0]）</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Token 1</td><td>"柏林"</td><td><code>[2.0, 4.0]</code></td><td rowspan="2"><b>Chunk 1 向量</b> = <code>[(2+4)/2, (4+6)/2]</code> = <b><code>[3.0, 5.0]</code></b></td></tr>
+                    <tr><td>Token 2</td><td>"首都"</td><td><code>[4.0, 6.0]</code></td></tr>
+                    <tr><td>Token 3</td><td>"这座城市"</td><td><code>[2.0, 5.0]</code></td><td rowspan="2"><b>Chunk 2 向量</b> = <code>[(2+6)/2, (5+1)/2]</code> = <b><code>[4.0, 3.0]</code></b>（已含柏林语境）</td></tr>
+                    <tr><td>Token 4</td><td>"380万"</td><td><code>[6.0, 1.0]</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <pre class="code-box">outputs = model(**inputs)                           # 整篇长文档一次前向编码
+token_embeddings = outputs.last_hidden_state[0]     # 拦截池化前的 [N, d] Token 矩阵
+chunk1_vec = token_embeddings[0:25].mean(dim=0)     # 按切片起止位置分段 Mean Pooling</pre>
+            </div>
+
+            <div class="tab-pane" data-pane="ctx-cr" data-tabgroup="ctx-group">
+              <div class="sub-panel white">
+                <strong>Contextual Retrieval（Anthropic）核心解法</strong>
+                <p class="muted-text">针对财报切片“本季度营收增长 3%”脱离公司名与季度的问题：建库前用 LLM 通读全文，为每个切片生成 <b>50–100 Token 情景摘要前缀</b>，再同步写入向量索引与 BM25 索引。</p>
+                <div class="grid-3">
+                  <div class="metric-box"><div class="muted-text">基线 Top-20 失败率</div><div class="metric-val">5.7%</div></div>
+                  <div class="metric-box"><div class="muted-text">加入 Contextual 后</div><div class="metric-val" style="color:var(--chart-1,#2563eb);">3.7%</div></div>
+                  <div class="metric-box"><div class="muted-text">+ 混合检索 BM25</div><div class="metric-val" style="color:var(--chart-2,#0d9488);">2.9%</div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-pane" data-pane="ctx-cmp" data-tabgroup="ctx-group">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>对比维度</th><th>Late Chunking（延迟分块）</th><th>Contextual Retrieval（上下文检索）</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><b>底层机制</b></td><td>长上下文模型内部 Attention 隐式沉淀语境，后置分段池化</td><td>调用 LLM 为每个切片显式撰写前置文字摘要</td></tr>
+                    <tr><td><b>入库成本</b></td><td>极快、零额外 LLM 推理开销</td><td>较慢且需支付额外 LLM 生成成本（可用 Prompt Caching 降本）</td></tr>
+                    <tr><td><b>模型依赖</b></td><td>必须使用可截获隐藏层的开源/白盒长文本 Embedding 模型</td><td>兼容任意公有云黑盒 Embedding API</td></tr>
+                    <tr><td><b>对 BM25 收益</b></td><td>无收益（未改动原始字面词项）</td><td><b>收益显著</b>（摘要显式补全实体词，大幅提升 BM25 命中）</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 层级与图结构索引 -->
+          <div class="grid-2">
+            <div class="sub-panel">
+              <div class="panel-title">
+                <span>4. RAPTOR 自底向上树形索引（《灰姑娘》示例）</span>
+                <span class="tag">Collapsed Tree 拍平检索</span>
+              </div>
+              <div class="raptor-tree">
+                <div class="tree-level">
+                  <div class="tree-level-head"><span>Level 2 · 顶层根节点</span><span class="tag">宏观主旨题命中</span></div>
+                  <div class="tree-nodes"><span class="tree-chip">核心主旨：善良与坚韧终获幸福与正义</span></div>
+                </div>
+                <div class="tree-arrow">▲ 再次 Embedding + 聚类 + LLM 汇总</div>
+                <div class="tree-level">
+                  <div class="tree-level-head"><span>Level 1 · 中层主题节点</span><span class="tag">局部综述题命中</span></div>
+                  <div class="tree-nodes">
+                    <span class="tree-chip">分支 A：家庭霸凌与悲惨境遇</span>
+                    <span class="tree-chip">分支 B：仙女魔法与舞会奇缘</span>
+                  </div>
+                </div>
+                <div class="tree-arrow">▲ GMM 语义软聚类（非按页硬切）+ LLM 摘要</div>
+                <div class="tree-level">
+                  <div class="tree-level-head"><span>Level 0 · 底层原始叶切片</span><span class="tag">细节事实题命中</span></div>
+                  <div class="tree-nodes">
+                    <span class="tree-chip">继母虐待</span><span class="tree-chip">被迫打扫</span>
+                    <span class="tree-chip">仙女显灵</span><span class="tree-chip">南瓜马车</span><span class="tree-chip">水晶鞋</span>
+                  </div>
+                </div>
+              </div>
+              <p class="muted-text"><b>拍平检索（Collapsed Tree）</b>：在线不走 B+ 树自顶向下，而是把所有层级向量拍平入同一库统一检索；权衡在于建库贵、增量更新易破坏聚类边界。</p>
+            </div>
+
+            <div class="sub-panel">
+              <div class="panel-title">
+                <span>5. GraphRAG 与课堂工程权衡</span>
+                <span class="tag-ok tag">00:38:38 – 00:40:25</span>
+              </div>
+              <div class="sub-panel white">
+                <strong>GraphRAG 流程（跨文档全局综述）</strong>
+                <p class="muted-text">① LLM 抽取实体与关系构建知识图谱 → ② 社区检测（Community Detection）生成社区级摘要 → ③ 查询时相关社区并行作答再全局汇总。</p>
+              </div>
+              <div class="sub-panel white">
+                <strong>课堂务实权衡</strong>
+                <p class="muted-text">树/图结构越复杂，建库成本与级联误差越高。商业系统处理绝大多数<b>单点事实查询</b>时，依然优先选择更快的<b>平铺切片 + 混合检索</b>。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- ==================== 模块三 ==================== -->
+      <details class="module-card" id="mod-3" open>
+        <summary class="module-summary">
+          <div class="summary-left">
+            <span class="module-num bg-c3">模块三</span>
+            <span class="module-heading">ANN 向量搜索、稀疏/稠密与混合检索</span>
+            <span class="time-chip">00:45:14 – 01:00:21</span>
+          </div>
+          <span class="chevron">▼</span>
+        </summary>
+        <div class="module-body">
+          <div class="sub-panel">
+            <div class="panel-title">
+              <span>1. 物理瓶颈与量化压缩对比（单条 1024 维向量体积）</span>
+              <span class="tag">200万条 FP32 ≈ 8 GB · O(N×D) 打满带宽</span>
+            </div>
+            <div class="bar-chart">
+              <div class="bar-row">
+                <span><b>FP32 基准</b> (1x)</span>
+                <div class="bar-track"><div class="bar-fill bg-c1" style="width:100%;"></div></div>
+                <span class="mono">4,096 B · 100% 精度</span>
+              </div>
+              <div class="bar-row">
+                <span><b>SQ8 标量量化</b> (4x)</span>
+                <div class="bar-track"><div class="bar-fill bg-c2" style="width:25%;"></div></div>
+                <span class="mono">1,024 B · 召回 &gt;98%</span>
+              </div>
+              <div class="bar-row">
+                <span><b>BQ 二值量化</b> (32x)</span>
+                <div class="bar-track"><div class="bar-fill bg-c4" style="width:6%;"></div></div>
+                <span class="mono">128 B · 汉明位运算</span>
+              </div>
+              <div class="bar-row">
+                <span><b>PQ 乘积量化</b> (64x)</span>
+                <div class="bar-track"><div class="bar-fill bg-c3" style="width:3.5%;"></div></div>
+                <span class="mono">64 B · 64段码本查表</span>
+              </div>
+            </div>
+            <p class="muted-text"><b>黄金工程技巧</b>：线上先用极省内存的 <b>SQ8 / BQ 粗排捞 Top-100</b>，再从磁盘/缓存回查原始 <b>FP32 向量精排</b>，兼得低内存与高精度。</p>
+          </div>
+
+          <div class="grid-2">
+            <div class="sub-panel">
+              <div class="panel-title"><span>2. HNSW 三层跳表寻径（逼近 O(log N)）</span></div>
+              <div class="hnsw-layers">
+                <div class="hnsw-row">
+                  <strong style="color:var(--chart-3,#7c3aed);">Layer 2 顶层稀疏</strong>
+                  <span>[入口 ●] ══长距空降跳跃══▶ [枢纽 ●] → 无更近邻居后垂直下沉</span>
+                </div>
+                <div class="hnsw-row">
+                  <strong style="color:var(--chart-1,#2563eb);">Layer 1 中层省道</strong>
+                  <span>[●] ──▶ [●] ──▶ [●] 贪心缩小包围圈 → 收敛后下沉至底层</span>
+                </div>
+                <div class="hnsw-row">
+                  <strong style="color:var(--chart-2,#0d9488);">Layer 0 全量底层</strong>
+                  <span>含全部 N 节点，按 <code>efSearch</code> 局部精搜锁定最近邻 ★</span>
+                </div>
+              </div>
+              <p class="muted-text"><b>IVF（倒排分桶）</b>：离线 K-Means 聚 <code>nlist</code> 桶，在线只扫最近的 <code>nprobe</code> 桶；<code>nprobe</code> 过小易受簇边界漏检影响。</p>
+            </div>
+
+            <div class="sub-panel">
+              <div class="panel-title"><span>3. 五大向量索引选型速查</span></div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>索引类型</th><th>速度</th><th>内存</th><th>召回</th><th>典型场景</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><b>FLAT</b></td><td>慢 O(N)</td><td>中 (8GB)</td><td>100%</td><td>十万级小库/评测基线</td></tr>
+                    <tr><td><b>IVF_FLAT</b></td><td>中快</td><td>中</td><td>可控</td><td>百万级快速建库</td></tr>
+                    <tr><td><b>IVF_PQ</b></td><td>极快</td><td>极低</td><td>中等</td><td>亿级海量受限内存</td></tr>
+                    <tr><td><b>HNSW</b></td><td>极快</td><td>高 (1.5x)</td><td>95–99%</td><td>千万级高并发主力</td></tr>
+                    <tr><td><b>HNSW_SQ8</b></td><td>飞快</td><td>低 (30%)</td><td>95%+</td><td><b>生产级高性价比首选</b></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- BM25 vs DPR vs 混合 RRF + 四大指标 -->
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>检索范式</th><th>核心机制</th><th>核心优势</th><th>典型盲区</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>BM25（稀疏）</b></td>
+                  <td>TF-IDF 演进：IDF 惩罚高频词，<code>k1</code> 控制词频饱和度</td>
+                  <td>零训练、极快、对专有名词/型号/编号精确匹配无敌</td>
+                  <td>无法理解同义词与语义改写</td>
+                </tr>
+                <tr>
+                  <td><b>DPR（稠密）</b></td>
+                  <td>双编码器 + 对比损失（In-batch + BM25 难负样本）</td>
+                  <td>擅长语义泛化，1–2K 标注微调即可大幅超越 BM25</td>
+                  <td>易漏掉罕见实体与精确编号</td>
+                </tr>
+                <tr>
+                  <td><b>混合 + RRF 融合</b></td>
+                  <td>BM25 与向量并行召回，按倒数排名 <code>1/(k+rank)</code> 融合</td>
+                  <td>无量纲对齐烦恼，兼得字面精确与语义召回</td>
+                  <td>需维护双路索引</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid-4">
+            <div class="sub-panel white"><strong>Hit@K / Failed@K</strong><p class="muted-text">Top-K 中是否至少命中 1 条相关文档（Failed@K 为补集）。</p></div>
+            <div class="sub-panel white"><strong>Recall@K</strong><p class="muted-text">Top-K 召回的相关文档占全部真实相关文档的比例。</p></div>
+            <div class="sub-panel white"><strong>MRR（平均倒数排名）</strong><p class="muted-text">关注“第一个正确答案排在第几位”的倒数均值。</p></div>
+            <div class="sub-panel white"><strong>NDCG@K</strong><p class="muted-text">兼顾相关度分级与排名位置折扣，除以 IDCG 归一化。</p></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- ==================== 模块四 ==================== -->
+      <details class="module-card" id="mod-4" open>
+        <summary class="module-summary">
+          <div class="summary-left">
+            <span class="module-num bg-c4">模块四</span>
+            <span class="module-heading">编码与重排架构谱系（Bi-Encoder / ColBERT / Cross-Encoder）</span>
+            <span class="time-chip">01:02:23 – 01:05:54</span>
+          </div>
+          <span class="chevron">▼</span>
+        </summary>
+        <div class="module-body">
+          <div class="grid-3">
+            <div class="sub-panel">
+              <div class="panel-title"><span>1. Bi-Encoder</span><span class="tag">简历机筛 / 粗排</span></div>
+              <p class="muted-text">Query 与 Doc 各自独立编码为单向量，末尾仅算 1 次点积/余弦。离线可缓存，<b>&lt;10ms</b> 极速海选。</p>
+            </div>
+            <div class="sub-panel">
+              <div class="panel-title"><span>2. ColBERT</span><span class="tag">逐项清单 / 延迟交互</span></div>
+              <p class="muted-text">各自编码保留 <code>[M, d]</code> 与 <code>[N, d]</code> Token 矩阵，在线执行词级 <b>MaxSim</b> 求和，精度逼近 Cross-Encoder。</p>
+            </div>
+            <div class="sub-panel">
+              <div class="panel-title"><span>3. Cross-Encoder</span><span class="tag">1对1深度面试 / 精排</span></div>
+              <p class="muted-text"><code>[CLS]+Q+[SEP]+D</code> 拼接进全层双向 Attention，不可离线缓存，精度最高，专司 <b>Top-50 精排</b>。</p>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="panel-title">
+              <span>ColBERT MaxSim 数值矩阵走查（每行取最大值再求和）</span>
+              <span class="tag-ok tag">总分 = 0.98 + 0.91 = 1.89</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Query Token \ Doc Token</th>
+                    <th>d1 = "柏林"</th>
+                    <th>d2 = "380万"</th>
+                    <th>d3 = "创业"</th>
+                    <th>该行最大相似度 MaxSim</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>q1 = "柏林"</b></td>
+                    <td class="maxsim-cell-win">0.98 ★</td>
+                    <td>0.32</td>
+                    <td>0.15</td>
+                    <td><b>0.98</b></td>
+                  </tr>
+                  <tr>
+                    <td><b>q2 = "人口"</b></td>
+                    <td>0.20</td>
+                    <td class="maxsim-cell-win">0.91 ★</td>
+                    <td>0.10</td>
+                    <td><b>0.91</b>（"人口"与"380万"语义对齐）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>架构体系</th><th>交互深度</th><th>离线预计算</th><th>查询延迟</th><th>匹配精度</th><th>索引存储</th><th>RAG 典型分工</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><b>Bi-Encoder</b></td><td>无词级交互</td><td>完全支持</td><td>&lt; 10ms</td><td>良好</td><td>低（1 向量/块）</td><td>百万级初筛召回</td></tr>
+                <tr><td><b>ColBERT</b></td><td>延迟轻量 MaxSim</td><td>完全支持</td><td>10–30ms</td><td>极高</td><td>高（需 PLAID 压缩）</td><td>高性能检索/快速重排</td></tr>
+                <tr><td><b>Cross-Encoder</b></td><td>全层双向 Attention</td><td>不支持</td><td>50–300ms</td><td>最高（金标）</td><td>极低（无索引）</td><td>Top-50 精细 Rerank</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <!-- ==================== 模块五 ==================== -->
+      <details class="module-card" id="mod-5" open>
+        <summary class="module-summary">
+          <div class="summary-left">
+            <span class="module-num bg-c5">模块五</span>
+            <span class="module-heading">Agentic RAG、三大失效模式与生产架构决策</span>
+            <span class="time-chip">01:08:18 – 01:14:42 + 架构思考题</span>
+          </div>
+          <span class="chevron">▼</span>
+        </summary>
+        <div class="module-body">
+          <!-- 三代 Agentic RAG -->
+          <div class="grid-3">
+            <div class="sub-panel">
+              <div class="panel-title"><span>Self-RAG（自反思检索）</span><span class="tag">微调主模型</span></div>
+              <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                <span class="tag mono">[Retrieve]</span>
+                <span class="tag mono">[ISREL]</span>
+                <span class="tag mono">[ISSUP]</span>
+                <span class="tag mono">[ISUSE]</span>
+              </div>
+              <p class="muted-text">生成中自发输出 4 类反思 Token，结合 Beam Search 择优剪枝；局限在于需重构数据微调主模型，难复用闭源模型。</p>
+            </div>
+
+            <div class="sub-panel">
+              <div class="panel-title"><span>CRAG（纠错型 RAG）</span><span class="tag-ok tag">即插即用</span></div>
+              <p class="muted-text">不改主模型，在检索与生成间插入轻量级评估器做三态分流，工业落地门槛最低。</p>
+            </div>
+
+            <div class="sub-panel">
+              <div class="panel-title"><span>Search-R1（RL 驱动搜索）</span><span class="tag">多跳极强</span></div>
+              <p class="muted-text">用 PPO/GRPO 仅凭最终答案对错（Outcome-only Reward）训练 <code>&lt;think&gt;/&lt;search&gt;</code> 多轮自主迭代，并对外部 <code>&lt;information&gt;</code> 做 <b>Loss Masking</b>。</p>
+            </div>
+          </div>
+
+          <!-- CRAG 三路路由网关 + Search-R1 轨迹 -->
+          <div class="crag-grid">
+            <div class="crag-branch" style="border-top-color:var(--chart-2,#0d9488);">
+              <strong>CRAG 分支 1：Correct（高置信）</strong>
+              <span class="muted-text">保留并执行“知识精炼”（拆句去噪留干货）→ 送入主 LLM 生成。</span>
+            </div>
+            <div class="crag-branch" style="border-top-color:var(--destructive,#dc2626);">
+              <strong>CRAG 分支 2：Incorrect（低置信）</strong>
+              <span class="muted-text">直接丢弃全部本地脏片段 → 改写 Query 降级转公网/外部兜底搜索。</span>
+            </div>
+            <div class="crag-branch" style="border-top-color:var(--chart-4,#d97706);">
+              <strong>CRAG 分支 3：Ambiguous（不确定）</strong>
+              <span class="muted-text">双路并行：精炼本地片段 + 公网搜索补充结果 → 合并送入主 LLM。</span>
+            </div>
+          </div>
+
+          <pre class="code-box">&lt;think&gt;需先查史上最年轻奥斯卡最佳女导演是谁，再查其配偶。&lt;/think&gt;
+&lt;search&gt;youngest woman win academy award best director&lt;/search&gt;
+&lt;information&gt;Chloe Zhao (赵婷) won Best Director at age 39 (2021).&lt;/information&gt;  # 训练时执行 Loss Masking
+&lt;think&gt;已确认是赵婷，发起第 2 跳查其配偶。&lt;/think&gt;
+&lt;search&gt;Chloe Zhao spouse partner&lt;/search&gt;
+&lt;information&gt;Partner: cinematographer Joshua James Richards.&lt;/information&gt;
+&lt;answer&gt;赵婷（Chloe Zhao），其伴侣为摄影师 Joshua James Richards。&lt;/answer&gt;</pre>
+
+          <!-- 三大环节失效模式警示条 -->
+          <div class="alert-strip">
+            <div class="panel-title" style="color:var(--destructive,#dc2626);"><span>RAG 三大环节高频失效模式（生产底线）</span></div>
+            <div class="grid-3">
+              <div class="sub-panel white"><strong>检索侧</strong><p class="muted-text">漏召回关键证据、离线索引过期、越权召回敏感文档（Permission Leak）。</p></div>
+              <div class="sub-panel white"><strong>阅读侧</strong><p class="muted-text">中间迷失（Lost in the Middle）、相似无关文本干扰、多份证据相互矛盾。</p></div>
+              <div class="sub-panel white"><strong>闭环侧</strong><p class="muted-text">早期检索失误引发的级联复合误差、恶意文档隐藏的间接提示词注入。</p></div>
+            </div>
+          </div>
+
+          <!-- 四大生产架构思考题 Tab 面板 -->
+          <div class="sub-panel">
+            <div class="panel-title">
+              <span>生产落地：四大架构思考题参考方案</span>
+              <div class="tab-bar" data-tabgroup="arch-group">
+                <button type="button" class="sub-tab-btn active" data-tab="arch-1">5.1 专业文档分块重排</button>
+                <button type="button" class="sub-tab-btn" data-tab="arch-2">5.2 路由分流边界</button>
+                <button type="button" class="sub-tab-btn" data-tab="arch-3">5.3 Agentic 门控防死循环</button>
+                <button type="button" class="sub-tab-btn" data-tab="arch-4">5.4 多租户 ACL 与防注入</button>
+              </div>
+            </div>
+
+            <div class="tab-pane active" data-pane="arch-1" data-tabgroup="arch-group">
+              <div class="sub-panel white">
+                <strong>学术论文 / 金融研报（表格、公式、术语密集）组合方案</strong>
+                <ul style="margin:0; padding-left:18px; font-size:12.5px;">
+                  <li><b>版面解析 + 轻前缀</b>：表格转 Markdown/HTML 独立成块，公式保留 LaTeX；优先拼 <code>[文档名|章节|年份]</code> 标题前缀，仅对孤立表格用小模型补 50–100 Token 摘要。</li>
+                  <li><b>双路召回 + RRF</b>：BM25 咬死专有名词/型号，Bi-Encoder 覆盖语义改写，RRF (k=60) 融合出 Top-50。</li>
+                  <li><b>精排权衡</b>：常规对 Top-50 跑 Cross-Encoder 输出 Top-5~10（FP16/ONNX 压至百毫秒级）；若需极致词级对齐与高吞吐，可用 ColBERT (MaxSim) 替代。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="tab-pane" data-pane="arch-2" data-tabgroup="arch-group">
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>查询类型</th><th>典型提问</th><th>推荐架构与两级路由分流</th></tr></thead>
+                  <tbody>
+                    <tr><td><b>单点事实查找</b></td><td>“2023 Q3 研发费用是多少？”</td><td>直通 <b>平铺混合检索 + Rerank</b>（快、准、易更新）</td></tr>
+                    <tr><td><b>单篇宏观综述</b></td><td>“200 页年报的核心风险主题？”</td><td>路由至 <b>RAPTOR</b>（命中中高层摘要节点）</td></tr>
+                    <tr><td><b>跨文档多跳综述</b></td><td>“50 篇论文中哪些方法结论冲突？”</td><td>路由至 <b>GraphRAG</b>（实体关系 + 社区摘要聚合）</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="muted-text"><b>路由防拖慢</b>：一级用规则 + 轻量分类器毫秒级分流，边界模糊的复合问题并发查“高层摘要 + 平铺切片”合并去重。</p>
+            </div>
+
+            <div class="tab-pane" data-pane="arch-3" data-tabgroup="arch-group">
+              <div class="sub-panel white">
+                <strong>静态 RAG → Agentic 门控与防死循环</strong>
+                <ul style="margin:0; padding-left:18px; font-size:12.5px;">
+                  <li><b>分层质检</b>：先走硬规则快筛（空召回或 Cross-Encoder 最高分低于下限直接判 Incorrect），边界样本再调轻量 Judge 做三态分流。</li>
+                  <li><b>递进改写</b>：第 1 次同义扩写/拆分子问题，第 2 次放宽元数据过滤或降级公网兜底。</li>
+                  <li><b>防死循环熔断</b>：写死 <code>max_retries = 2</code> + 全局 Timeout + 历史 Query 去重；重试耗尽走受控拒答，多源冲突时显式呈现双方出处与时间戳。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="tab-pane" data-pane="arch-4" data-tabgroup="arch-group">
+              <div class="sub-panel white">
+                <strong>多租户 ACL 隔离（防 Permission Leak）与防提示词注入</strong>
+                <ul style="margin:0; padding-left:18px; font-size:12.5px;">
+                  <li><b>坚持前置过滤（Pre-filtering）</b>：向量库（Milvus）与 ES 切片统一写入 <code>tenant_id / acl_roles</code>；后端网关从 JWT 解析身份<b>强制注入底层过滤表达式</b>，绝不信任 Prompt 传入的租户 ID，严禁仅做后置过滤。</li>
+                  <li><b>防间接提示词注入</b>：用 <code>&lt;retrieved_context&gt;</code> 定界符隔离外部数据，声明其为不可信纯数据；写操作工具强制最小权限 + 人工确认（HITL）。</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      try {
+        const modules = Array.from(document.querySelectorAll('details.module-card'));
+        const pills = Array.from(document.querySelectorAll('.pill-btn'));
+        const stageNodes = Array.from(document.querySelectorAll('.stage-node'));
+        const toggleAllBtn = document.getElementById('toggleAllBtn');
+
+        // 1. 阶段高亮与平滑跳转
+        function activateTarget(targetId) {
+          const el = document.getElementById(targetId);
+          if (!el) return;
+
+          pills.forEach(p => p.classList.toggle('active', p.dataset.target === targetId));
+          stageNodes.forEach(n => n.classList.toggle('active', n.dataset.target === targetId));
+          modules.forEach(m => m.classList.toggle('highlight-ring', m.id === targetId));
+
+          el.open = true;
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        pills.forEach(btn => btn.addEventListener('click', () => activateTarget(btn.dataset.target)));
+        stageNodes.forEach(node => node.addEventListener('click', () => activateTarget(node.dataset.target)));
+
+        // 2. 全部展开 / 折叠切换
+        let allExpanded = true;
+        toggleAllBtn.addEventListener('click', () => {
+          allExpanded = !allExpanded;
+          modules.forEach(m => { m.open = allExpanded; });
+          toggleAllBtn.textContent = allExpanded ? '折叠为紧凑流程图' : '全部展开细节';
+        });
+
+        // 3. 交互式余弦相似度 vs 内积手算切换
+        const calcBtns = Array.from(document.querySelectorAll('.calc-btn'));
+        const vecBLabel = document.getElementById('vecBLabel');
+        const dotVal = document.getElementById('dotVal');
+        const dotFormula = document.getElementById('dotFormula');
+        const cosFormula = document.getElementById('cosFormula');
+
+        calcBtns.forEach(btn => {
+          btn.addEventListener('click', () => {
+            calcBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const scale = Number(btn.dataset.scale);
+            const b1 = 1 * scale;
+            const b2 = 2 * scale;
+            const dot = 1 * b1 + 2 * b2;
+            const normBSq = b1 * b1 + b2 * b2;
+            vecBLabel.textContent = `b = [${b1}, ${b2}]`;
+            dotVal.textContent = dot.toFixed(1);
+            dotFormula.textContent = `(1×${b1}) + (2×${b2}) = ${dot} → 模长放大 ${scale} 倍，内积随之线性暴涨。`;
+            cosFormula.textContent = `${dot} / (√5 × √${normBSq}) = 1.0 → 排除长度干扰，得分恒为 1.00。`;
+          });
+        });
+
+        // 4. 通用 Tab 切换器（上下文保留对比 & 架构思考题）
+        const tabBars = Array.from(document.querySelectorAll('.tab-bar'));
+        tabBars.forEach(bar => {
+          const group = bar.dataset.tabgroup;
+          const buttons = Array.from(bar.querySelectorAll('.sub-tab-btn'));
+          const panes = Array.from(document.querySelectorAll(`.tab-pane[data-tabgroup="${group}"]`));
+
+          buttons.forEach(btn => {
+            btn.addEventListener('click', () => {
+              const targetTab = btn.dataset.tab;
+              buttons.forEach(b => b.classList.toggle('active', b.dataset.tab === targetTab));
+              panes.forEach(p => p.classList.toggle('active', p.dataset.pane === targetTab));
+            });
+          });
+        });
+      } catch (err) {
+        console.error('Interactive init error:', err);
+      }
+    })();
+  </script>
+</body>
+</html>
